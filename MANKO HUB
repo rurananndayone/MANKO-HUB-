@@ -1,0 +1,142 @@
+-- [[ 👑 MANKO HUB - VISIONARY v149.3 👑 ]]
+-- 修正：AUTO TACTICAL のボタン生成と座標計算のバグを排除。
+-- 固定：帰還速度 30、SK.a オリジナル数値を完全維持。
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+
+local p = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local PINK = Color3.fromRGB(255, 0, 150)
+
+-- --- ★ 巨大起動ロゴ (2秒) ---
+task.spawn(function()
+    local splashGui = Instance.new("ScreenGui", CoreGui); splashGui.Name = "MANKO_SPLASH"
+    local logo = Instance.new("TextLabel", splashGui)
+    logo.Size = UDim2.new(1, 0, 0, 100); logo.Position = UDim2.new(0, 0, 0.4, 0)
+    logo.BackgroundTransparency = 1; logo.Text = "!! MANKO HUB !!"; logo.TextColor3 = PINK
+    logo.TextSize = 80; logo.Font = Enum.Font.Arcade; logo.RichText = true
+    Instance.new("UIStroke", logo).Thickness = 4
+    task.wait(2)
+    TweenService:Create(logo, TweenInfo.new(0.5), {TextTransparency = 1}):Play()
+    task.wait(0.5); splashGui:Destroy()
+end)
+
+-- --- ★ UI Setup ---
+for _, v in pairs(CoreGui:GetChildren()) do if v.Name:find("MANKO") and v.Name ~= "MANKO_SPLASH" then v:Destroy() end end
+local sg = Instance.new("ScreenGui", CoreGui); sg.Name = "MANKO_VISION"
+
+local function SetArcade(obj, text, size)
+    obj.Font = Enum.Font.Arcade; obj.Text = "<b>" .. text .. "</b>"; obj.TextSize = size or 11; obj.TextColor3 = Color3.new(1, 1, 1); obj.RichText = true
+end
+
+local main = Instance.new("Frame", sg); main.Size, main.Position = UDim2.new(0, 340, 0, 420), UDim2.new(0.5, -170, 0.5, -210)
+main.BackgroundColor3, main.BackgroundTransparency = Color3.new(0,0,0), 0.3; main.Visible = false; main.Active, main.Draggable = true, true
+Instance.new("UICorner", main); Instance.new("UIStroke", main).Color = PINK
+
+local mainTitle = Instance.new("TextLabel", main)
+mainTitle.Size = UDim2.new(1, 0, 0, 40); mainTitle.BackgroundTransparency = 1; SetArcade(mainTitle, "MANKO HUB", 20); mainTitle.TextColor3 = PINK
+
+-- --- ★ Tactical Windows (バグ修正済み) ---
+local function mkWin(n, x, col)
+    local w = Instance.new("Frame", sg); w.Size, w.Position = UDim2.new(0, 100, 0, 55), UDim2.new(0.5, x, 0.75, 0)
+    w.BackgroundColor3, w.BackgroundTransparency = Color3.new(0,0,0), 0.1; w.Visible = false; w.Active, w.Draggable = true, true
+    Instance.new("UIStroke", w).Color = col or PINK
+    local b = Instance.new("TextButton", w); b.Size, b.BackgroundTransparency = UDim2.new(1,0,1,0), 1; SetArcade(b, n, 18); b.TextColor3 = col or PINK
+    return w, b
+end
+
+local wL, bL = mkWin("LEFT", -160)
+local wR, bR = mkWin("RIGHT", -50)
+local wS, bS = mkWin("STOP", 60, Color3.new(1,0,0))
+
+-- --- ★ Beams ---
+local function createBeam()
+    local part = Instance.new("Part", workspace); part.Transparency, part.Anchored, part.CanCollide = 1, true, false
+    local a = Instance.new("Attachment", part); local b = Instance.new("Beam", part)
+    b.Width0, b.Width1, b.FaceCamera, b.Enabled = 1.2, 1.2, true, false; b.Color = ColorSequence.new(PINK); b.Attachment0 = a; b.Texture = "rbxassetid://406088267"
+    return part, b
+end
+local partR, beamR = createBeam(); local partL, beamL = createBeam(); local partH, beamHome = createBeam()
+
+-- --- ★ 🧬 Tactical Logic (帰還 30 厳守) ---
+local tact = { origin = nil, forward = nil, targetR = nil, targetL = nil, isMoving = false, currentTaskID = 0 }
+local function runTacticalCombo(targetPos)
+    tact.isMoving = true; local id = tick(); tact.currentTaskID = id
+    local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+    if not root then tact.isMoving = false; return end
+    task.spawn(function()
+        local function abort() return not tact.isMoving or tact.currentTaskID ~= id end
+        while not abort() and (root.Position - targetPos).Magnitude > 3 do
+            task.wait(); local dir = (targetPos - root.Position).Unit
+            root.AssemblyLinearVelocity = Vector3.new(dir.X * 59, root.AssemblyLinearVelocity.Y, dir.Z * 59)
+        end
+        local sStart = root.Position
+        while not abort() and (root.Position - sStart).Magnitude < 8.5 do
+            task.wait(); root.AssemblyLinearVelocity = Vector3.new(tact.forward.X * 59, root.AssemblyLinearVelocity.Y, tact.forward.Z * 59)
+        end
+        local rStart, rDir, t2 = root.Position, -tact.forward, tick()
+        while not abort() and (root.Position - rStart).Magnitude < 7 and (tick() - t2 < 0.4) do
+            task.wait(); root.AssemblyLinearVelocity = Vector3.new(rDir.X * 48, root.AssemblyLinearVelocity.Y, rDir.Z * 48)
+        end
+        local finalPos = tact.origin + (tact.forward * 11)
+        while not abort() and (root.Position - finalPos).Magnitude > 2 do
+            task.wait(); local dir = (finalPos - root.Position).Unit
+            root.AssemblyLinearVelocity = Vector3.new(dir.X * 30, root.AssemblyLinearVelocity.Y, dir.Z * 30) -- 帰還速度 30
+        end
+        root.AssemblyLinearVelocity = Vector3.zero; tact.isMoving = false
+    end)
+end
+
+-- --- ★ Feature Toggles ---
+local feats = {"SPEED", "STEAL SPEED", "AUTO STEAL", "AUTO TACTICAL", "INFINITY JUMP", "ANTI RAGDOLL", "ANTI KNOCKBACK", "UNWALK", "FOV CHANGER", "AUTO AIM", "BOT AIM", "AUTO BAT"}
+local f, toggleMap = {}, {}
+for _, n in ipairs(feats) do f[n] = false end
+
+for i, n in ipairs(feats) do
+    local sw = Instance.new("Frame", main); sw.Size, sw.Position = UDim2.new(0, 155, 0, 42), UDim2.new(0, (i-1)%2==0 and 10 or 175, 0, 55 + math.floor((i-1)/2)*46)
+    sw.BackgroundColor3, sw.BackgroundTransparency = Color3.fromRGB(20, 20, 20), 0.6; Instance.new("UICorner", sw); Instance.new("UIStroke", sw).Color = PINK
+    local btn = Instance.new("TextButton", sw); btn.Size, btn.BackgroundTransparency = UDim2.new(1, 0, 1, 0), 1; SetArcade(btn, n, 10)
+    local function toggle()
+        f[n] = not f[n]; btn.TextColor3 = f[n] and PINK or Color3.new(1,1,1)
+        if n == "AUTO TACTICAL" then
+            wL.Visible, wR.Visible, wS.Visible = f[n], f[n], f[n]
+            beamR.Enabled, beamL.Enabled, beamHome.Enabled = f[n], f[n], f[n]
+            if f[n] and p.Character then 
+                local r = p.Character.HumanoidRootPart; tact.origin, tact.forward = r.Position, r.CFrame.LookVector
+                local side = r.CFrame.RightVector
+                tact.targetR = tact.origin + (tact.forward * 11) + (side * 88); tact.targetL = tact.origin + (tact.forward * 11) + (side * -88)
+                partR.Position, partL.Position, partH.Position = tact.targetR, tact.targetL, tact.origin + (tact.forward * 11)
+            end
+        elseif n == "FOV CHANGER" then camera.FieldOfView = f[n] and 110 or 70 end
+    end
+    btn.MouseButton1Click:Connect(toggle); toggleMap[n] = {func = toggle}
+end
+
+-- --- ★ Main Connection ---
+RunService.Heartbeat:Connect(function()
+    local char = p.Character; local root = char and char:FindFirstChild("HumanoidRootPart"); local hum = char and char:FindFirstChild("Humanoid")
+    if not root or not hum then return end
+    if beamR.Enabled then
+        local a = root:FindFirstChildOfClass("Attachment") or root:FindFirstChild("RootAttachment") or Instance.new("Attachment", root)
+        beamR.Attachment1, beamL.Attachment1, beamHome.Attachment1 = a, a, a
+    end
+    if not tact.isMoving then
+        local vel, mDir = 0, hum.MoveDirection
+        if mDir.Magnitude > 0 then vel = f["SPEED"] and 59 or (f["STEAL SPEED"] and 29 or 0) end
+        if f["ANTI KNOCKBACK"] then root.AssemblyLinearVelocity = Vector3.new(mDir.X * vel, root.AssemblyLinearVelocity.Y, mDir.Z * vel)
+        elseif vel > 0 then root.AssemblyLinearVelocity = Vector3.new(mDir.X * vel, root.AssemblyLinearVelocity.Y, mDir.Z * vel) end
+    end
+    if f["ANTI RAGDOLL"] then hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false) hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false) end
+end)
+
+bL.MouseButton1Click:Connect(function() task.spawn(runTacticalCombo, tact.targetL) end)
+bR.MouseButton1Click:Connect(function() task.spawn(runTacticalCombo, tact.targetR) end)
+bS.MouseButton1Click:Connect(function() tact.isMoving = false end)
+UserInputService.JumpRequest:Connect(function() if f["INFINITY JUMP"] and p.Character then p.Character.HumanoidRootPart.AssemblyLinearVelocity = Vector3.new(p.Character.HumanoidRootPart.AssemblyLinearVelocity.X, 55, p.Character.HumanoidRootPart.AssemblyLinearVelocity.Z) end end)
+local ico = Instance.new("TextButton", sg); ico.Size, ico.Position = UDim2.new(0, 75, 0, 75), UDim2.new(0.02, 0, 0.8, 0); ico.BackgroundColor3 = Color3.new(0,0,0); Instance.new("UICorner", ico).CornerRadius = UDim.new(1, 0); Instance.new("UIStroke", ico).Color = PINK; SetArcade(ico, "+18", 28); ico.TextColor3 = PINK; ico.MouseButton1Click:Connect(function() main.Visible = not main.Visible end)
+local keyBinds = {["SPEED"]=Enum.KeyCode.Q, ["STEAL SPEED"]=Enum.KeyCode.U, ["AUTO STEAL"]=Enum.KeyCode.E, ["AUTO TACTICAL"]=Enum.KeyCode.F, ["INFINITY JUMP"]=Enum.KeyCode.R, ["ANTI RAGDOLL"]=Enum.KeyCode.T, ["ANTI KNOCKBACK"]=Enum.KeyCode.Y, ["UNWALK"]=Enum.KeyCode.V, ["FOV CHANGER"]=Enum.KeyCode.G, ["AUTO AIM"]=Enum.KeyCode.B, ["BOT AIM"]=Enum.KeyCode.N, ["AUTO BAT"]=Enum.KeyCode.M, ["LEFT"]=Enum.KeyCode.Z, ["RIGHT"]=Enum.KeyCode.X, ["STOP"]=Enum.KeyCode.C}
+UserInputService.InputBegan:Connect(function(i, g) if not g then for n, k in pairs(keyBinds) do if i.KeyCode == k and toggleMap[n] then toggleMap[n].func() end end end end)
